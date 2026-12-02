@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Заявочные списки</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light}
+body{margin:0}
+[hidden]{display:none!important}
+</style>
+<style>
+/* Layout: вкладки соревнований, под ними карточка с шапкой, форма быстрого ввода и главная таблица участников. */
+:root {
+  --bg: #f3f3f9;
+  --surface: #ffffff;
+  --ink: #1b1b2f;
+  --muted: #646480;
+  --line: #dcdcea;
+  --line-strong: #bdbdd6;
+  --accent: #4338ca;
+  --on-accent: #ffffff;
+  --accent-soft: #e4e3fb;
+  --alt: #f8f8fc;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --ok: #1c7a45;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12121f;
+    --surface: #1b1b2e;
+    --ink: #ececf8;
+    --muted: #a4a4c4;
+    --line: #2f2f4a;
+    --line-strong: #47476b;
+    --accent: #9a9cff;
+    --on-accent: #12123a;
+    --accent-soft: #2b2b57;
+    --alt: #202036;
+    --danger: #ff8a80;
+    --danger-soft: #3a1f1d;
+    --ok: #6fd49a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12121f;
+  --surface: #1b1b2e;
+  --ink: #ececf8;
+  --muted: #a4a4c4;
+  --line: #2f2f4a;
+  --line-strong: #47476b;
+  --accent: #9a9cff;
+  --on-accent: #12123a;
+  --accent-soft: #2b2b57;
+  --alt: #202036;
+  --danger: #ff8a80;
+  --danger-soft: #3a1f1d;
+  --ok: #6fd49a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.45;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.app { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Header */
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.top h1 { margin: 0; font-size: 1.2rem; font-weight: 600; letter-spacing: 0.01em; text-wrap: balance; }
+.save { display: inline-flex; align-items: center; gap: 7px; font-size: 0.82rem; color: var(--muted); }
+.save::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.save[data-s="saved"]::before { background: var(--ok); }
+.save[data-s="saving"]::before { background: var(--accent); }
+.save[data-s="local"]::before { background: var(--muted); }
+.save[data-s="error"], .save[data-s="slow"] { color: var(--danger); }
+.save[data-s="error"]::before, .save[data-s="slow"]::before { background: var(--danger); }
+
+/* Tabs */
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.tab {
+  flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 8px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 7px 12px; max-width: 280px;
+}
+.tab .tn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .tc { font-family: var(--font-num); font-size: 0.78rem; color: var(--muted); }
+.tab[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tab[aria-current="true"] .tc { color: inherit; opacity: 0.85; }
+.tab.add { background: transparent; border-style: dashed; color: var(--accent); font-weight: 500; }
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.meta { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 14px 16px; }
+.meta .f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.meta .f-name { flex: 1 1 280px; }
+.meta .f-date { flex: 0 0 160px; }
+.meta .f-place { flex: 1 1 180px; }
+.lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.in {
+  height: 40px; width: 100%; min-width: 0; padding: 0 10px; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 6px;
+}
+.in::placeholder { color: var(--muted); opacity: 0.8; }
+.in[aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); }
+.in-title { font-size: 1.2rem; font-weight: 600; height: 44px; }
+.del-area { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.del-q { font-size: 0.85rem; color: var(--danger); }
+
+.btn {
+  height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: var(--surface); font-weight: 500; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+.btn.ghost-danger { color: var(--danger); border-color: transparent; background: transparent; padding: 0 8px; }
+.btn.small { height: 34px; padding: 0 12px; font-size: 0.88rem; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Entry form */
+.entry { padding: 14px 16px 12px; display: grid; gap: 10px 10px; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) 128px minmax(0,1.1fr) minmax(0,1fr) auto; align-items: end; }
+.entry.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.entry .f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.entry .actions { display: flex; gap: 8px; }
+.entry .msg { grid-column: 1 / -1; min-height: 1.3em; font-size: 0.88rem; margin: 0; }
+.msg.err { color: var(--danger); }
+.msg.ok { color: var(--ok); }
+.msg.info { color: var(--muted); }
+
+/* Stats and toolbar */
+.bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.count { font-weight: 600; }
+.count span { font-weight: 400; color: var(--muted); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; }
+.chip {
+  border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px;
+  padding: 4px 10px; font-size: 0.86rem; display: inline-flex; gap: 6px; align-items: baseline;
+}
+.chip .cc { font-family: var(--font-num); font-size: 0.76rem; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.tools .in { width: 190px; height: 34px; }
+.tools select.in { width: auto; }
+.narrow-only { display: none; }
+
+/* Table */
+.tablewrap { overflow-x: auto; }
+table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tbl th {
+  text-align: left; font-weight: 500; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); background: var(--alt); border-bottom: 1px solid var(--line-strong); padding: 0; white-space: nowrap;
+}
+.tbl th .sortbtn {
+  width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px;
+  text-transform: inherit; letter-spacing: inherit; font-size: inherit; color: inherit; font-weight: inherit;
+}
+.tbl th[aria-sort="ascending"] .sortbtn::after { content: " ▲"; font-size: 0.7em; color: var(--accent); }
+.tbl th[aria-sort="descending"] .sortbtn::after { content: " ▼"; font-size: 0.7em; color: var(--accent); }
+.tbl th[aria-sort] .sortbtn { color: var(--ink); }
+.tbl th.th-act { padding: 10px 12px; }
+.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl tbody tr:nth-child(even) { background: var(--alt); }
+.tbl tbody tr.editing { background: var(--accent-soft); }
+.tbl tbody tr.fresh { animation: fresh 1.6s ease-out; }
+@keyframes fresh { from { background: var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .tbl tbody tr.fresh { animation: none; } }
+.tbl td.n { width: 3rem; color: var(--muted); font-family: var(--font-num); font-size: 0.85rem; }
+.tbl td.last { font-weight: 600; }
+.tbl td.year { white-space: nowrap; }
+.tbl td.res { font-family: var(--font-num); font-weight: 500; white-space: nowrap; }
+.tbl td.none, .tbl td.res.none { color: var(--muted); }
+.tbl td.act { width: 1%; white-space: nowrap; text-align: right; }
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+  color: var(--muted); display: inline-flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover { color: var(--ink); border-color: var(--line-strong); background: var(--surface); }
+.icon-btn.del:hover { color: var(--danger); }
+.icon-btn svg { width: 18px; height: 18px; }
+.tbl td.emptycell { text-align: center; color: var(--muted); padding: 28px 12px; }
+
+/* Empty state */
+.empty { padding: 36px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.empty h2 { margin: 0; font-size: 1.1rem; font-weight: 600; text-wrap: balance; }
+.empty p { margin: 0; color: var(--muted); max-width: 46ch; }
+
+/* Toast */
+.toast {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; pointer-events: none;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.toast-box {
+  pointer-events: auto; display: flex; gap: 14px; align-items: center; background: var(--ink); color: var(--bg);
+  border-radius: 8px; padding: 10px 14px; max-width: 520px; box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+}
+.toast-box button { background: none; border: 0; color: inherit; font-weight: 600; text-decoration: underline; padding: 4px; }
+
+@media (max-width: 900px) {
+  .entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .entry .actions { grid-column: 2; }
+  .entry .actions .btn { flex: 1; }
+}
+@media (max-width: 600px) {
+  .narrow-only { display: inline-flex; }
+  .tools { margin-left: 0; width: 100%; }
+  .tools .in { flex: 1 1 140px; width: auto; }
+  .meta .f-date { flex: 1 1 140px; }
+  .tablewrap { overflow-x: visible; }
+  table.tbl, table.tbl tbody { display: block; }
+  table.tbl thead { display: none; }
+  table.tbl tbody tr {
+    display: grid; grid-template-columns: 1.8rem auto minmax(0, 1fr) auto;
+    grid-template-areas: "n last first act" "n year dist res";
+    column-gap: 8px; row-gap: 2px; padding: 10px 12px; border-bottom: 1px solid var(--line);
+  }
+  table.tbl tbody tr:last-child { border-bottom: 0; }
+  .tbl td { display: block; padding: 0; border: 0; min-width: 0; }
+  .tbl td.n { grid-area: n; align-self: start; width: auto; padding-top: 2px; }
+  .tbl td.last { grid-area: last; }
+  .tbl td.first { grid-area: first; font-weight: 600; }
+  .tbl td.year { grid-area: year; color: var(--muted); }
+  .tbl td.year.yonly::after { content: " г.р."; }
+  .tbl td.dist { grid-area: dist; color: var(--muted); }
+  .tbl td.res { grid-area: res; text-align: right; }
+  .tbl td.act { grid-area: act; width: auto; }
+  .tbl tbody tr.emptyrow { display: block; }
+  .tbl td.emptycell { display: block; padding: 24px 12px; }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <h1>Заявочные списки</h1>
+    <span class="save" id="saveState" data-s="loading" role="status">Загрузка…</span>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Соревнования"></nav>
+
+  <section class="card empty" id="emptyState">
+    <h2 id="emptyTitle">Загружаю списки…</h2>
+    <p id="emptyText"></p>
+    <button class="btn primary" id="newCompEmpty" type="button" hidden>Создать соревнования</button>
+  </section>
+
+  <section id="compView" hidden>
+    <div class="card meta" style="margin-bottom:14px">
+      <label class="f f-name"><span class="lbl">Соревнования</span>
+        <input class="in in-title" id="cName" type="text" maxlength="120" placeholder="Название соревнований" autocomplete="off">
+      </label>
+      <label class="f f-date"><span class="lbl">Дата</span>
+        <input class="in" id="cDate" type="date">
+      </label>
+      <label class="f f-place"><span class="lbl">Место проведения</span>
+        <input class="in" id="cPlace" type="text" maxlength="120" placeholder="Город, бассейн, стадион" autocomplete="off">
+      </label>
+      <div class="del-area" id="delArea"></div>
+    </div>
+
+    <form class="card entry" id="entry" novalidate autocomplete="off" style="margin-bottom:14px">
+      <label class="f"><span class="lbl">Фамилия</span>
+        <input class="in" id="fLast" type="text" maxlength="60" autocapitalize="words" autocomplete="off" placeholder="Иванов">
+      </label>
+      <label class="f"><span class="lbl">Имя</span>
+        <input class="in" id="fFirst" type="text" maxlength="60" autocapitalize="words" autocomplete="off" placeholder="Пётр">
+      </label>
+      <label class="f"><span class="lbl">Дата рождения</span>
+        <input class="in" id="fBirth" type="text" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="14.03.2008">
+      </label>
+      <label class="f"><span class="lbl">Дистанция</span>
+        <input class="in" id="fDist" type="text" maxlength="60" list="distList" autocomplete="off" placeholder="100 м">
+      </label>
+      <label class="f"><span class="lbl">Заявочный результат</span>
+        <input class="in" id="fRes" type="text" maxlength="14" autocomplete="off" placeholder="1:05,32">
+      </label>
+      <div class="actions">
+        <button class="btn primary" id="btnSubmit" type="submit">Добавить</button>
+        <button class="btn" id="btnCancel" type="button" hidden>Отмена</button>
+      </div>
+      <p class="msg info" id="formMsg" aria-live="polite">Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке.</p>
+    </form>
+    <datalist id="distList"></datalist>
+
+    <div class="bar" style="margin-bottom:10px">
+      <div class="count" id="count"></div>
+      <div class="chips" id="chips" role="group" aria-label="Фильтр по дистанции"></div>
+      <div class="tools">
+        <label class="narrow-only"><span class="sr-only">Сортировка</span>
+          <select class="in" id="sortSel">
+            <option value="n">По порядку</option>
+            <option value="last">По фамилии</option>
+            <option value="year">По дате рождения</option>
+            <option value="dist">По дистанции</option>
+            <option value="res">По результату</option>
+          </select>
+        </label>
+        <input class="in" id="q" type="search" placeholder="Поиск по фамилии" aria-label="Поиск по фамилии" autocomplete="off">
+        <button class="btn small" id="btnCopy" type="button">Копировать</button>
+        <button class="btn small" id="btnCsv" type="button" hidden>Скачать CSV</button>
+      </div>
+    </div>
+
+    <div class="card tablewrap">
+      <table class="tbl" id="tbl">
+        <caption class="sr-only">Список участников</caption>
+        <thead>
+          <tr>
+            <th data-k="n"><button class="sortbtn" type="button">№</button></th>
+            <th data-k="last"><button class="sortbtn" type="button">Фамилия</button></th>
+            <th><span class="sortbtn" style="display:block;cursor:default">Имя</span></th>
+            <th data-k="year"><button class="sortbtn" type="button">Дата рожд.</button></th>
+            <th data-k="dist"><button class="sortbtn" type="button">Дистанция</button></th>
+            <th data-k="res"><button class="sortbtn" type="button">Заявочный результат</button></th>
+            <th class="th-act"><span class="sr-only">Действия</span></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden>
+  <div class="toast-box" role="status" aria-live="polite">
+    <span id="toastMsg"></span>
+    <button type="button" id="toastBtn" hidden></button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var YEAR = new Date().getFullYear();
+  var LS_DATA = 'zayavki:data:v1', LS_ACTIVE = 'zayavki:active';
+  var DEFAULT_DISTS = ['50 м', '100 м', '200 м', '400 м', '800 м', '1500 м', '3 км', '5 км', '10 км'];
+
+  var db = null, dl = null, mode = 'loading', loadState = 'loading';
+  var comps = [], activeId = null;
+  var sort = { key: 'n', dir: 1 }, distFilter = '', query = '', editingId = null, confirmDel = false;
+  var lastDist = '', freshId = null, NONE = '__none';
+  var queued = new Map(), busy = new Set();
+
+  /* ---------- helpers ---------- */
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function uid() { return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function plural(n, a, b, c) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return a;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return b;
+    return c;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function active() { return comps.find(function (c) { return c.id === activeId; }) || null; }
+  function norm(c) {
+    c.name = c.name || ''; c.date = c.date || ''; c.place = c.place || '';
+    c.athletes = Array.isArray(c.athletes) ? c.athletes : [];
+    return c;
+  }
+
+  function fixName(s) {
+    s = s.trim().replace(/\s+/g, ' ');
+    if (!s) return s;
+    if (s === s.toUpperCase() && s !== s.toLowerCase()) s = s.toLowerCase();
+    return s.replace(/(^|[\s-])(\p{L})/gu, function (m, p, ch) { return p + ch.toUpperCase(); });
+  }
+  function distKey(s) {
+    var m = String(s || '').replace(',', '.').match(/(\d+(?:\.\d+)?)\s*(км|km)?/i);
+    if (!m) return Infinity;
+    return parseFloat(m[1]) * (m[2] ? 1000 : 1);
+  }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function parseBirth(raw) {
+    raw = raw.trim();
+    if (/^\d{4}$/.test(raw)) { var y0 = +raw; return (y0 >= 1900 && y0 <= YEAR) ? { year: y0, birth: '' } : null; }
+    var m = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (!m) return null;
+    var d = +m[1], mo = +m[2], y = +m[3];
+    var dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    if (y < 1900 || dt > new Date()) return null;
+    return { year: y, birth: y + '-' + pad2(mo) + '-' + pad2(d) };
+  }
+  function birthShow(a) {
+    if (a.birth) return a.birth.slice(8, 10) + '.' + a.birth.slice(5, 7) + '.' + a.birth.slice(0, 4);
+    return a.year ? String(a.year) : '';
+  }
+  function birthKey(a) { return a.birth || (a.year ? a.year + '-00-00' : '9999-99-99'); }
+  function fmtBirthInput(v) {
+    v = v.replace(/[^\d.]/g, '').slice(0, 10);
+    if (v.indexOf('.') < 0 && v.length > 4) {
+      var d = v.slice(0, 8);
+      v = d.slice(0, 2) + '.' + d.slice(2, 4) + (d.length > 4 ? '.' + d.slice(4) : '');
+    }
+    return v;
+  }
+  var RES_RE = /^\d{1,3}(:\d{1,2}){0,2}([.,]\d{1,3})?$/;
+  function resKey(s) {
+    s = String(s || '').trim().replace(',', '.');
+    if (!s || !RES_RE.test(s)) return Infinity;
+    return s.split(':').reduce(function (acc, p) { return acc * 60 + parseFloat(p); }, 0);
+  }
+  function normRes(s) {
+    s = s.trim().replace(/\s+/g, '');
+    if (/^б\/?р$/i.test(s)) return 'б/р';
+    return s.replace('.', ',');
+  }
+
+  /* ---------- save status ---------- */
+  var SAVE_TEXT = {
+    loading: 'Загрузка…', saving: 'Сохраняю…', saved: 'Сохранено',
+    local: 'Хранится только в этом браузере', error: 'Не удалось сохранить',
+    slow: 'Нет связи с хранилищем, жду…'
+  };
+  function setSave(s) { var n = $('saveState'); n.dataset.s = s; n.textContent = SAVE_TEXT[s] || ''; }
+
+  /* ---------- persistence ---------- */
+  function plain(c) {
+    return { name: c.name, date: c.date, place: c.place, createdAt: c.createdAt || Date.now(), updatedAt: Date.now(), athletes: clone(c.athletes) };
+  }
+  function errText(e) {
+    var code = e && e.code;
+    if (code === 'invalid_argument') return 'нет права записи';
+    if (code === 'quota_exceeded') return 'хранилище заполнено';
+    return 'ошибка связи';
+  }
+  function flush(id) {
+    busy.add(id);
+    setSave('saving');
+    (function loop() {
+      if (!queued.has(id)) {
+        busy.delete(id);
+        if (!busy.size) setSave('saved');
+        return;
+      }
+      var c = queued.get(id);
+      queued.delete(id);
+      db.doc('competitions/' + id).set(plain(c)).then(loop, function (e) {
+        busy.delete(id);
+        setSave('error');
+        toast('Не сохранено: ' + errText(e));
+      });
+    })();
+  }
+  function persist(c) {
+    c.updatedAt = Date.now();
+    if (mode === 'cloud') {
+      queued.set(c.id, c);
+      if (!busy.has(c.id)) flush(c.id);
+    } else {
+      lsSet(LS_DATA, JSON.stringify(comps));
+      setSave('local');
+    }
+  }
+  var metaTimer = null;
+  function persistSoon(c) {
+    clearTimeout(metaTimer);
+    metaTimer = setTimeout(function () { var cc = comps.find(function (x) { return x.id === c.id; }); if (cc) persist(cc); }, 500);
+  }
+  function pickActive() {
+    var stored = lsGet(LS_ACTIVE);
+    if (!comps.some(function (c) { return c.id === activeId; })) {
+      activeId = comps.some(function (c) { return c.id === stored; }) ? stored : (comps[0] ? comps[0].id : null);
+    }
+  }
+
+  function init() {
+    bindStatic();
+    render();
+    var use = window.claude && window.claude.use ? window.claude.use.bind(window.claude) : null;
+    if (use) {
+      use('downloads').then(function (d) { dl = d; renderToolbar(); }).catch(function () {});
+      use('db').then(function (d) { d ? startCloud(d) : startLocal(); }).catch(startLocal);
+    } else {
+      startLocal();
+    }
+  }
+  function startLocal() {
+    mode = 'local';
+    try { comps = (JSON.parse(lsGet(LS_DATA) || '[]') || []).map(norm); } catch (e) { comps = []; }
+    loadState = 'ready';
+    pickActive(); setSave('local'); render();
+  }
+  function startCloud(d) {
+    db = d; mode = 'cloud';
+    var timer = setTimeout(function () { setSave('slow'); }, 10000);
+    db.collection('competitions').onSnapshot(function (snap) {
+      clearTimeout(timer);
+      var local = new Map(comps.map(function (c) { return [c.id, c]; }));
+      comps = snap.docs.map(function (d2) {
+        if ((queued.has(d2.id) || busy.has(d2.id)) && local.has(d2.id)) return local.get(d2.id);
+        var data = clone(d2.data() || {});
+        data.id = d2.id;
+        return norm(data);
+      }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+      loadState = 'ready';
+      pickActive();
+      if (!busy.size) setSave('saved');
+      render();
+    }, function () {
+      clearTimeout(timer);
+      loadState = 'error'; setSave('error'); render();
+    });
+  }
+
+  /* ---------- competitions ---------- */
+  function newComp() {
+    var c = { id: uid(), name: 'Новые соревнования', date: todayStr(), place: '', athletes: [], createdAt: Date.now() };
+    comps.push(c);
+    activeId = c.id; lsSet(LS_ACTIVE, c.id);
+    resetView();
+    persist(c);
+    render();
+    $('cName').focus(); $('cName').select();
+  }
+  function selectComp(id) {
+    activeId = id; lsSet(LS_ACTIVE, id);
+    resetView();
+    render();
+  }
+  function resetView() {
+    editingId = null; distFilter = ''; query = ''; confirmDel = false;
+    $('q').value = ''; clearForm(true); showMsg('info', DEFAULT_MSG);
+  }
+  function deleteComp() {
+    var c = active(); if (!c) return;
+    comps = comps.filter(function (x) { return x.id !== c.id; });
+    queued.delete(c.id);
+    if (mode === 'cloud') {
+      setSave('saving');
+      db.doc('competitions/' + c.id).delete().then(function () { if (!busy.size) setSave('saved'); }, function (e) { setSave('error'); toast('Не удалено: ' + errText(e)); });
+    } else {
+      lsSet(LS_DATA, JSON.stringify(comps)); setSave('local');
+    }
+    activeId = null; pickActive();
+    resetView(); render();
+  }
+
+  /* ---------- form ---------- */
+  var DEFAULT_MSG = 'Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке.';
+  function showMsg(kind, text) { var m = $('formMsg'); m.className = 'msg ' + kind; m.textContent = text; }
+  function clearInvalid() {
+    ['fLast', 'fFirst', 'fBirth', 'fDist', 'fRes'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
+  }
+  function clearForm(resetDist) {
+    ['fLast', 'fFirst', 'fBirth', 'fRes'].forEach(function (id) { $(id).value = ''; });
+    $('fDist').value = resetDist ? '' : lastDist;
+    if (resetDist) lastDist = '';
+    clearInvalid();
+    $('entry').classList.remove('editing');
+    $('btnSubmit').textContent = 'Добавить';
+    $('btnCancel').hidden = true;
+  }
+  function readForm(c) {
+    var dist = $('fDist').value.trim().replace(/\s+/g, ' ');
+    var same = c.athletes.find(function (a) { return a.dist.toLowerCase() === dist.toLowerCase(); });
+    if (same) dist = same.dist;
+    return {
+      last: fixName($('fLast').value), first: fixName($('fFirst').value),
+      birthRaw: $('fBirth').value.trim(), dist: dist, result: normRes($('fRes').value)
+    };
+  }
+  function validate(v, c) {
+    var e = [];
+    if (!v.last) e.push(['fLast', 'Введите фамилию']);
+    if (!v.first) e.push(['fFirst', 'Введите имя']);
+    var pb = v.birthRaw ? parseBirth(v.birthRaw) : { year: null, birth: '' };
+    v.parsed = pb;
+    if (!pb) e.push(['fBirth', 'Дата рождения: ДД.ММ.ГГГГ, например 14.03.2008 (можно указать только год)']);
+    if (v.result && v.result !== 'б/р' && !RES_RE.test(v.result)) e.push(['fRes', 'Результат вводите так: 1:05,32 или 58,4 (или б/р)']);
+    if (!e.length) {
+      var bk = birthKey(pb);
+      var dup = c.athletes.some(function (a) {
+        return a.id !== editingId && a.last.toLowerCase() === v.last.toLowerCase() && a.first.toLowerCase() === v.first.toLowerCase() &&
+          birthKey(a) === bk && a.dist.toLowerCase() === v.dist.toLowerCase();
+      });
+      if (dup) e.push(['fLast', 'Такой участник уже есть. Укажите дату рождения или дистанцию, чтобы их различать.']);
+    }
+    return e;
+  }
+  function onSubmit(ev) {
+    ev.preventDefault();
+    var c = active(); if (!c) return;
+    var v = readForm(c);
+    clearInvalid();
+    var errs = validate(v, c);
+    if (errs.length) {
+      errs.forEach(function (x) { $(x[0]).setAttribute('aria-invalid', 'true'); });
+      showMsg('err', errs[0][1]);
+      $(errs[0][0]).focus();
+      return;
+    }
+    var rec = { last: v.last, first: v.first, year: v.parsed.year, birth: v.parsed.birth, dist: v.dist, result: v.result };
+    var text;
+    if (editingId) {
+      var a = c.athletes.find(function (x) { return x.id === editingId; });
+      if (a) Object.assign(a, rec);
+      freshId = editingId;
+      text = 'Изменено: ' + rec.last + ' ' + rec.first;
+      editingId = null;
+    } else {
+      rec.id = uid();
+      c.athletes.push(rec);
+      freshId = rec.id;
+      text = 'Добавлен: ' + rec.last + ' ' + rec.first + [birthShow(rec), rec.dist].filter(Boolean).map(function (x) { return ', ' + x; }).join('');
+    }
+    lastDist = rec.dist;
+    persist(c);
+    clearForm(false);
+    showMsg('ok', text);
+    render();
+    $('fLast').focus();
+  }
+  function startEdit(id) {
+    var c = active(); if (!c) return;
+    var a = c.athletes.find(function (x) { return x.id === id; }); if (!a) return;
+    editingId = id;
+    $('fLast').value = a.last; $('fFirst').value = a.first; $('fBirth').value = birthShow(a);
+    $('fDist').value = a.dist; $('fRes').value = a.result || '';
+    clearInvalid();
+    $('entry').classList.add('editing');
+    $('btnSubmit').textContent = 'Сохранить';
+    $('btnCancel').hidden = false;
+    showMsg('info', 'Редактирование: ' + a.last + ' ' + a.first + '. Esc отменяет.');
+    renderTable();
+    $('entry').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('fLast').focus();
+  }
+  function cancelEdit() {
+    editingId = null; clearForm(false); showMsg('info', DEFAULT_MSG); renderTable();
+  }
+  function removeAthlete(id) {
+    var c = active(); if (!c) return;
+    var idx = c.athletes.findIndex(function (x) { return x.id === id; }); if (idx < 0) return;
+    var a = c.athletes.splice(idx, 1)[0];
+    if (editingId === id) cancelEdit();
+    persist(c); render();
+    var cid = c.id;
+    toast('Удалён: ' + a.last + ' ' + a.first, 'Отменить', function () {
+      var cc = comps.find(function (x) { return x.id === cid; }); if (!cc) return;
+      cc.athletes.splice(Math.min(idx, cc.athletes.length), 0, a);
+      freshId = a.id; persist(cc); render();
+    });
+  }
+
+  /* ---------- sorting and view ---------- */
+  function sortedRows(list) {
+    var arr = list.map(function (a, i) { return { a: a, i: i }; });
+    var k = sort.key, d = sort.dir;
+    function s(x, y) { return x.localeCompare(y, 'ru'); }
+    function byRes(p, q) {
+      var rp = resKey(p.a.result), rq = resKey(q.a.result);
+      if (rp === rq) return 0;
+      if (rp === Infinity) return 2;
+      if (rq === Infinity) return -2;
+      return rp - rq;
+    }
+    arr.sort(function (p, q) {
+      var r = 0;
+      if (k === 'last') r = s(p.a.last, q.a.last) || s(p.a.first, q.a.first);
+      else if (k === 'year') { var bp = birthKey(p.a), bq = birthKey(q.a); r = bp < bq ? -1 : (bp > bq ? 1 : 0); }
+      else if (k === 'dist') {
+        var dp = distKey(p.a.dist), dq = distKey(q.a.dist);
+        r = dp === dq ? (s(p.a.dist, q.a.dist) || byRes(p, q)) : (dp < dq ? -1 : 1);
+      } else if (k === 'res') {
+        r = byRes(p, q);
+        if (Math.abs(r) === 2) return r > 0 ? 1 : -1; /* без результата всегда внизу */
+      } else r = p.i - q.i;
+      return (r * d) || (p.i - q.i);
+    });
+    return arr;
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    renderTabs();
+    var c = active();
+    $('emptyState').hidden = !!c;
+    $('compView').hidden = !c;
+    if (!c) {
+      var btn = $('newCompEmpty');
+      if (loadState === 'loading') { $('emptyTitle').textContent = 'Загружаю списки…'; $('emptyText').textContent = ''; btn.hidden = true; }
+      else if (loadState === 'error') { $('emptyTitle').textContent = 'Хранилище недоступно'; $('emptyText').textContent = 'Откройте страницу ещё раз. Если ошибка повторится, проверьте доступ к странице.'; btn.hidden = true; }
+      else { $('emptyTitle').textContent = 'Пока нет соревнований'; $('emptyText').textContent = 'Создайте соревнования и добавляйте участников: фамилия, имя, год рождения, дистанция и заявочный результат.'; btn.hidden = false; }
+      return;
+    }
+    if (document.activeElement !== $('cName')) $('cName').value = c.name;
+    if (document.activeElement !== $('cDate')) $('cDate').value = c.date;
+    if (document.activeElement !== $('cPlace')) $('cPlace').value = c.place;
+    renderDel();
+    renderDists(c);
+    renderBar(c);
+    renderTable();
+    renderToolbar();
+  }
+  function renderTabs() {
+    var box = $('tabs');
+    box.replaceChildren();
+    comps.forEach(function (c) {
+      var b = el('button', 'tab'); b.type = 'button'; b.dataset.id = c.id;
+      b.setAttribute('aria-current', c.id === activeId ? 'true' : 'false');
+      b.appendChild(el('span', 'tn', c.name || 'Без названия'));
+      b.appendChild(el('span', 'tc', String(c.athletes.length)));
+      box.appendChild(b);
+    });
+    var add = el('button', 'tab add', '+ Новые соревнования'); add.type = 'button'; add.id = 'newComp';
+    box.appendChild(add);
+    box.hidden = loadState !== 'ready';
+  }
+  function renderDel() {
+    var box = $('delArea'); box.replaceChildren();
+    if (!confirmDel) {
+      var b = el('button', 'btn ghost-danger small', 'Удалить соревнования'); b.type = 'button'; b.id = 'delAsk';
+      box.appendChild(b);
+    } else {
+      box.appendChild(el('span', 'del-q', 'Удалить вместе со всеми участниками?'));
+      var y = el('button', 'btn danger small', 'Удалить'); y.type = 'button'; y.id = 'delYes';
+      var n = el('button', 'btn small', 'Отмена'); n.type = 'button'; n.id = 'delNo';
+      box.appendChild(y); box.appendChild(n);
+    }
+  }
+  function usedDists(c) {
+    var seen = {}, out = [];
+    c.athletes.forEach(function (a) { if (a.dist && !seen[a.dist]) { seen[a.dist] = 1; out.push(a.dist); } });
+    out.sort(function (x, y) { var a = distKey(x), b = distKey(y); return a === b ? x.localeCompare(y, 'ru') : (a < b ? -1 : 1); });
+    return out;
+  }
+  function renderDists(c) {
+    var used = usedDists(c);
+    var dl2 = $('distList'); dl2.replaceChildren();
+    used.concat(DEFAULT_DISTS.filter(function (d) { return used.indexOf(d) < 0; })).forEach(function (d) {
+      var o = document.createElement('option'); o.value = d; dl2.appendChild(o);
+    });
+  }
+  function renderBar(c) {
+    var n = c.athletes.length;
+    var cnt = $('count'); cnt.replaceChildren();
+    cnt.appendChild(document.createTextNode(n + ' ' + plural(n, 'участник', 'участника', 'участников')));
+    var chips = $('chips'); chips.replaceChildren();
+    var used = usedDists(c);
+    var noneN = c.athletes.filter(function (a) { return !a.dist; }).length;
+    if (distFilter && distFilter !== NONE && used.indexOf(distFilter) < 0) distFilter = '';
+    if (distFilter === NONE && !noneN) distFilter = '';
+    if (used.length + (noneN ? 1 : 0) > 1 || distFilter) {
+      var all = el('button', 'chip'); all.type = 'button'; all.dataset.d = '';
+      all.setAttribute('aria-pressed', distFilter === '' ? 'true' : 'false');
+      all.appendChild(document.createTextNode('Все'));
+      chips.appendChild(all);
+      used.forEach(function (d) {
+        var b = el('button', 'chip'); b.type = 'button'; b.dataset.d = d;
+        b.setAttribute('aria-pressed', distFilter === d ? 'true' : 'false');
+        b.appendChild(document.createTextNode(d + ' '));
+        b.appendChild(el('span', 'cc', String(c.athletes.filter(function (a) { return a.dist === d; }).length)));
+        chips.appendChild(b);
+      });
+      if (noneN) {
+        var nb = el('button', 'chip'); nb.type = 'button'; nb.dataset.d = NONE;
+        nb.setAttribute('aria-pressed', distFilter === NONE ? 'true' : 'false');
+        nb.appendChild(document.createTextNode('Без дистанции '));
+        nb.appendChild(el('span', 'cc', String(noneN)));
+        chips.appendChild(nb);
+      }
+    }
+    $('sortSel').value = sort.key;
+  }
+  function renderToolbar() {
+    var c = active();
+    $('btnCsv').hidden = !dl;
+    var none = !c || !c.athletes.length;
+    $('btnCopy').disabled = none; $('btnCsv').disabled = none;
+  }
+  function svgIcon(kind) {
+    var s = kind === 'edit'
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/></svg>';
+    return s;
+  }
+  function renderTable() {
+    var c = active(); if (!c) return;
+    if (editingId && !c.athletes.some(function (a) { return a.id === editingId; })) { editingId = null; clearForm(false); }
+    var ths = document.querySelectorAll('#tbl th[data-k]');
+    Array.prototype.forEach.call(ths, function (th) {
+      if (th.dataset.k === sort.key) th.setAttribute('aria-sort', sort.dir === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+    });
+    var q = query.trim().toLowerCase();
+    var rows = sortedRows(c.athletes).filter(function (r) {
+      return (!distFilter || (distFilter === NONE ? !r.a.dist : r.a.dist === distFilter)) && (!q || (r.a.last + ' ' + r.a.first).toLowerCase().indexOf(q) >= 0);
+    });
+    var shown = rows.length;
+    var cnt = $('count');
+    if (cnt.childNodes.length > 1) cnt.removeChild(cnt.lastChild);
+    if (shown !== c.athletes.length) cnt.appendChild(el('span', '', ' · показано ' + shown));
+    var body = $('tbody'); body.replaceChildren();
+    if (!shown) {
+      var er = el('tr', 'emptyrow'); var ec = el('td', 'emptycell', c.athletes.length ? 'Никого не найдено. Сбросьте фильтр или поиск.' : 'Пока никого нет. Добавьте первого участника в форме выше.');
+      ec.colSpan = 7; er.appendChild(ec); body.appendChild(er);
+      return;
+    }
+    var freshRow = null;
+    rows.forEach(function (r, n) {
+      var a = r.a;
+      var tr = el('tr'); tr.dataset.id = a.id;
+      if (a.id === editingId) tr.classList.add('editing');
+      if (a.id === freshId) { tr.classList.add('fresh'); freshRow = tr; }
+      tr.appendChild(el('td', 'n', String(n + 1)));
+      tr.appendChild(el('td', 'last', a.last));
+      tr.appendChild(el('td', 'first', a.first));
+      tr.appendChild(el('td', 'year' + (a.birth ? '' : (a.year ? ' yonly' : ' none')), birthShow(a) || '—'));
+      tr.appendChild(el('td', 'dist' + (a.dist ? '' : ' none'), a.dist || '—'));
+      tr.appendChild(el('td', 'res' + (a.result ? '' : ' none'), a.result || '—'));
+      var act = el('td', 'act');
+      var be = el('button', 'icon-btn edit'); be.type = 'button'; be.dataset.act = 'edit'; be.title = 'Изменить'; be.setAttribute('aria-label', 'Изменить: ' + a.last + ' ' + a.first); be.innerHTML = svgIcon('edit');
+      var bd = el('button', 'icon-btn del'); bd.type = 'button'; bd.dataset.act = 'del'; bd.title = 'Удалить'; bd.setAttribute('aria-label', 'Удалить: ' + a.last + ' ' + a.first); bd.innerHTML = svgIcon('del');
+      act.appendChild(be); act.appendChild(bd); tr.appendChild(act);
+      body.appendChild(tr);
+    });
+    if (freshRow) { freshRow.scrollIntoView({ block: 'nearest' }); freshId = null; }
+  }
+
+  /* ---------- export ---------- */
+  function exportRows(c) {
+    return sortedRows(c.athletes).map(function (r, n) {
+      return [String(n + 1), r.a.last, r.a.first, birthShow(r.a), r.a.dist, r.a.result || ''];
+    });
+  }
+  var HEAD = ['№', 'Фамилия', 'Имя', 'Дата рождения', 'Дистанция', 'Заявочный результат'];
+  function csvCell(v) { return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function doCopy() {
+    var c = active(); if (!c || !c.athletes.length) return;
+    var text = [HEAD].concat(exportRows(c)).map(function (r) { return r.join('\t'); }).join('\n');
+    var p;
+    try { p = navigator.clipboard.writeText(text); } catch (e) { p = Promise.reject(e); }
+    p.then(function () { toast('Список скопирован. Можно вставить в Excel или Word.'); },
+      function () { toast('Копирование не сработало. Скачайте CSV.'); });
+  }
+  function doCsv() {
+    var c = active(); if (!c || !dl || !c.athletes.length) return;
+    var text = '﻿' + [HEAD].concat(exportRows(c)).map(function (r) { return r.map(csvCell).join(';'); }).join('\r\n');
+    var name = (c.name || 'zayavki').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'zayavki';
+    dl.save({ filename: name + '.csv', data: text }).then(function () { toast('Файл сохранён'); }, function (e) {
+      if (e && e.code === 'declined') return;
+      toast('Не удалось сохранить файл');
+    });
+  }
+
+  /* ---------- toast ---------- */
+  var toastTimer = null;
+  function hideToast() { $('toast').hidden = true; }
+  function toast(msg, label, fn) {
+    $('toastMsg').textContent = msg;
+    var b = $('toastBtn');
+    if (label) { b.hidden = false; b.textContent = label; b.onclick = function () { hideToast(); fn(); }; }
+    else { b.hidden = true; b.onclick = null; }
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, label ? 7000 : 3500);
+  }
+
+  /* ---------- events ---------- */
+  function bindStatic() {
+    $('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'newComp') newComp();
+      else if (b.dataset.id) selectComp(b.dataset.id);
+    });
+    $('newCompEmpty').addEventListener('click', newComp);
+    $('delArea').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'delAsk') { confirmDel = true; renderDel(); }
+      else if (b.id === 'delNo') { confirmDel = false; renderDel(); }
+      else if (b.id === 'delYes') deleteComp();
+    });
+    function meta(field, input) {
+      input.addEventListener('input', function () {
+        var c = active(); if (!c) return;
+        c[field] = input.value;
+        if (field === 'name') renderTabs();
+        persistSoon(c);
+      });
+    }
+    meta('name', $('cName')); meta('date', $('cDate')); meta('place', $('cPlace'));
+    $('entry').addEventListener('submit', onSubmit);
+    $('entry').addEventListener('keydown', function (e) { if (e.key === 'Escape' && editingId) cancelEdit(); });
+    $('btnCancel').addEventListener('click', cancelEdit);
+    ['fLast', 'fFirst', 'fBirth', 'fDist', 'fRes'].forEach(function (id) {
+      $(id).addEventListener('input', function () { this.removeAttribute('aria-invalid'); });
+    });
+    $('fBirth').addEventListener('input', function () { this.value = fmtBirthInput(this.value); });
+    $('chips').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      distFilter = b.dataset.d || '';
+      renderBar(active()); renderTable();
+    });
+    $('q').addEventListener('input', function () { query = this.value; renderTable(); });
+    $('sortSel').addEventListener('change', function () { sort = { key: this.value, dir: 1 }; renderTable(); });
+    document.querySelector('#tbl thead').addEventListener('click', function (e) {
+      var th = e.target.closest('th[data-k]'); if (!th) return;
+      var k = th.dataset.k;
+      sort = sort.key === k ? { key: k, dir: -sort.dir } : { key: k, dir: 1 };
+      $('sortSel').value = sort.key;
+      renderTable();
+    });
+    $('tbody').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-act]'); if (!b) return;
+      var id = b.closest('tr').dataset.id;
+      if (b.dataset.act === 'edit') startEdit(id); else removeAthlete(id);
+    });
+    $('tbody').addEventListener('dblclick', function (e) {
+      var tr = e.target.closest('tr[data-id]'); if (tr) startEdit(tr.dataset.id);
+    });
+    $('btnCopy').addEventListener('click', doCopy);
+    $('btnCsv').addEventListener('click', doCsv);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
