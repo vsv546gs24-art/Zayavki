@@ -291,13 +291,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
         <input class="in" id="fDist" type="text" maxlength="60" list="distList" autocomplete="off" placeholder="100 м">
       </label>
       <label class="f"><span class="lbl">Заявочный результат</span>
-        <input class="in" id="fRes" type="text" maxlength="14" autocomplete="off" placeholder="1:05,32">
+        <input class="in" id="fRes" type="text" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="1:05,32">
       </label>
       <div class="actions">
         <button class="btn primary" id="btnSubmit" type="submit">Добавить</button>
         <button class="btn" id="btnCancel" type="button" hidden>Отмена</button>
       </div>
-      <p class="msg info" id="formMsg" aria-live="polite">Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке.</p>
+      <p class="msg info" id="formMsg" aria-live="polite">Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке. Время набирайте цифрами: 10532 станет 1:05,32.</p>
     </form>
     <datalist id="distList"></datalist>
 
@@ -358,7 +358,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
   var db = null, dl = null, mode = 'loading', loadState = 'loading';
   var comps = [], activeId = null;
   var sort = { key: 'n', dir: 1 }, distFilter = '', query = '', editingId = null, confirmDel = false;
-  var lastDist = '', freshId = null, NONE = '__none';
+  var lastDist = '', freshId = null, NONE = '__none', resManual = false;
   var queued = new Map(), busy = new Set();
 
   /* ---------- helpers ---------- */
@@ -430,6 +430,21 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
     s = String(s || '').trim().replace(',', '.');
     if (!s || !RES_RE.test(s)) return Infinity;
     return s.split(':').reduce(function (acc, p) { return acc * 60 + parseFloat(p); }, 0);
+  }
+  function maskRes(d) {
+    if (!d) return '';
+    var cc = d.length === 1 ? '0' + d : d.slice(-2);
+    var rest = d.length <= 2 ? '' : d.slice(0, -2);
+    if (!rest) return '0,' + cc;
+    if (rest.length <= 2) return rest + ',' + cc;
+    var ss = rest.slice(-2), head = rest.slice(0, -2);
+    if (head.length <= 2) return head + ':' + ss + ',' + cc;
+    return head.slice(0, -2) + ':' + head.slice(-2) + ':' + ss + ',' + cc;
+  }
+  function resOk(s) {
+    if (!RES_RE.test(s)) return false;
+    var parts = s.replace(/[.,]\d+$/, '').split(':');
+    return parts.every(function (p, i) { return i === 0 || +p < 60; });
   }
   function normRes(s) {
     s = s.trim().replace(/\s+/g, '');
@@ -568,13 +583,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
   }
 
   /* ---------- form ---------- */
-  var DEFAULT_MSG = 'Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке.';
+  var DEFAULT_MSG = 'Enter добавляет участника. Достаточно фамилии и имени, остальное можно дописать позже через карандаш в строке. Время набирайте цифрами: 10532 станет 1:05,32.';
   function showMsg(kind, text) { var m = $('formMsg'); m.className = 'msg ' + kind; m.textContent = text; }
   function clearInvalid() {
     ['fLast', 'fFirst', 'fBirth', 'fDist', 'fRes'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); });
   }
   function clearForm(resetDist) {
     ['fLast', 'fFirst', 'fBirth', 'fRes'].forEach(function (id) { $(id).value = ''; });
+    resManual = false;
     $('fDist').value = resetDist ? '' : lastDist;
     if (resetDist) lastDist = '';
     clearInvalid();
@@ -598,7 +614,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
     var pb = v.birthRaw ? parseBirth(v.birthRaw) : { year: null, birth: '' };
     v.parsed = pb;
     if (!pb) e.push(['fBirth', 'Дата рождения: ДД.ММ.ГГГГ, например 14.03.2008 (можно указать только год)']);
-    if (v.result && v.result !== 'б/р' && !RES_RE.test(v.result)) e.push(['fRes', 'Результат вводите так: 1:05,32 или 58,4 (или б/р)']);
+    if (v.result && v.result !== 'б/р' && !resOk(v.result)) e.push(['fRes', 'Результат: минуты:секунды,сотые, например 1:05,32 (минуты и секунды меньше 60)']);
     if (!e.length) {
       var bk = birthKey(pb);
       var dup = c.athletes.some(function (a) {
@@ -648,6 +664,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
     editingId = id;
     $('fLast').value = a.last; $('fFirst').value = a.first; $('fBirth').value = birthShow(a);
     $('fDist').value = a.dist; $('fRes').value = a.result || '';
+    resManual = false;
     clearInvalid();
     $('entry').classList.add('editing');
     $('btnSubmit').textContent = 'Сохранить';
@@ -916,6 +933,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabula
     $('btnCancel').addEventListener('click', cancelEdit);
     ['fLast', 'fFirst', 'fBirth', 'fDist', 'fRes'].forEach(function (id) {
       $(id).addEventListener('input', function () { this.removeAttribute('aria-invalid'); });
+    });
+    $('fRes').addEventListener('input', function (e) {
+      var v = this.value;
+      if (!v) { resManual = false; return; }
+      var t = e.inputType || '', d = e.data || '';
+      if (t === 'insertText' && d && !/^\d+$/.test(d)) resManual = true;
+      else if (t.indexOf('insertFromPaste') === 0 && /\D/.test(v)) resManual = true;
+      if (resManual) return;
+      var m = maskRes(v.replace(/\D/g, '').replace(/^0+/, '').slice(0, 7));
+      if (m !== v) this.value = m;
     });
     $('fBirth').addEventListener('input', function () { this.value = fmtBirthInput(this.value); });
     $('chips').addEventListener('click', function (e) {
